@@ -1,0 +1,44 @@
+# snaas-main Root Production Docker Compose
+# Orchestrates snaas-postgres, snaas-api, and snaas-ui-react using each service's
+# standalone docker-compose.prod.yml definition.
+#
+# Usage:
+#   docker compose -f docker-compose.prod.yml --env-file .env.api.prod --env-file .env.ui-react.prod up --build -d
+
+services:
+  # Shared infrastructure (database port is kept internal to the Compose network in production)
+  snaas-postgres:
+    image: postgres:10.3-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-snaas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}
+      POSTGRES_DB: ${POSTGRES_DB:-snaas-api_production}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-snaas} -d $${POSTGRES_DB:-snaas-api_production}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Rails API backend
+  snaas-api:
+    extends:
+      file: ./snaas-api/docker-compose.prod.yml
+      service: snaas-api
+    depends_on:
+      snaas-postgres:
+        condition: service_healthy
+
+  # React UI frontend (static bundle served by nginx)
+  snaas-ui-react:
+    extends:
+      file: ./snaas-ui-react/docker-compose.prod.yml
+      service: snaas-ui-react
+    depends_on:
+      snaas-api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
