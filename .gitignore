@@ -22,3 +22,15 @@ tags
 
 
 # End of https://www.gitignore.io/api/vim
+
+### Editor / OS ###
+.vscode/
+.DS_Store
+
+### Environment files ###
+.env*
+!.env*.example
+!.env*.sample
+
+### Docker data ###
+postgres_data/
