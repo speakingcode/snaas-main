@@ -1,0 +1,53 @@
+# snaas-main Root Development Docker Compose
+# Orchestrates snaas-postgres, snaas-api, and snaas-ui-react using each service's
+# standalone docker-compose.dev.yml definition.
+#
+# Usage:
+#   docker compose -f docker-compose.dev.yml --env-file .env.api.dev --env-file .env.ui-react.dev up --build
+
+services:
+  # Shared infrastructure
+  snaas-postgres:
+    image: postgres:10.3-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-snaas-api_development}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-snaas-api_development}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Rails API backend
+  snaas-api:
+    extends:
+      file: ./snaas-api/docker-compose.dev.yml
+      service: snaas-api
+    depends_on:
+      snaas-postgres:
+        condition: service_healthy
+
+  # React UI frontend
+  snaas-ui-react:
+    extends:
+      file: ./snaas-ui-react/docker-compose.dev.yml
+      service: snaas-ui-react
+    build:
+      args:
+        REACT_APP_SNAAS_API_KEY: ${REACT_APP_SNAAS_API_KEY:-${SNAAS_UI_SNAAS_API_KEY:-}}
+        REACT_APP_API_URL: ${REACT_APP_API_URL:-http://localhost:3001}
+    environment:
+      REACT_APP_SNAAS_API_KEY: ${REACT_APP_SNAAS_API_KEY:-${SNAAS_UI_SNAAS_API_KEY:-}}
+      REACT_APP_API_URL: ${REACT_APP_API_URL:-http://localhost:3001}
+    depends_on:
+      snaas-api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
